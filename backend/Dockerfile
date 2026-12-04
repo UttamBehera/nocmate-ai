@@ -17,12 +17,15 @@ FROM python:3.14-slim AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/usr/local/bin:$PATH"
+    PATH="/usr/local/bin:$PATH" \
+    NOCMATE_DB_PATH=/data/nocmate.db
 
 WORKDIR /app
 
 RUN groupadd --system app && \
-    useradd --system --gid app --create-home app
+    useradd --system --gid app --create-home app && \
+    mkdir -p /data && \
+    chown app:app /data
 
 COPY --from=builder /install /usr/local
 COPY app ./app

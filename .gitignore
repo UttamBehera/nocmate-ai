@@ -31,3 +31,9 @@ crash.log
 .vscode/
 .idea/
 .DS_Store
+
+# Local application data and SQLite databases
+data/
+*.db
+*.sqlite
+*.sqlite3
