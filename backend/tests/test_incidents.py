@@ -1,9 +1,15 @@
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def disable_claude(monkeypatch):
+    monkeypatch.setenv("NOCMATE_CLAUDE_ENABLED", "false")
 
 
 def test_storage_incident_returns_safe_guidance():

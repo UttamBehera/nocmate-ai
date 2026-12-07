@@ -1,9 +1,14 @@
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Literal
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
+
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 
 from app.db.database import init_db
 from app.db.incident_repository import (
@@ -12,6 +17,7 @@ from app.db.incident_repository import (
     list_audit_events,
     list_incidents,
 )
+from app.services.claude_provider import diagnose_with_claude
 from app.services.incident_diagnostics import diagnose_incident
 
 
@@ -53,10 +59,39 @@ def system_info() -> dict[str, str]:
     }
 
 
+def _run_diagnosis(
+    title: str,
+    severity: str,
+    affected_system: str,
+    symptoms: list[str],
+) -> dict:
+    """Use Claude when enabled; otherwise use rule-based diagnosis."""
+    enabled = os.getenv(
+        "NOCMATE_CLAUDE_ENABLED", "false"
+    ).strip().lower() == "true"
+
+    if enabled:
+        result = diagnose_with_claude(
+            title=title,
+            severity=severity,
+            affected_system=affected_system,
+            symptoms=symptoms,
+        )
+        if result is not None:
+            return result
+
+    return diagnose_incident(
+        title=title,
+        severity=severity,
+        affected_system=affected_system,
+        symptoms=symptoms,
+    )
+
+
 @app.post("/api/v1/incidents/diagnose", tags=["Incidents"])
 def diagnose(request: IncidentRequest) -> dict:
     """Provide initial, rule-based incident troubleshooting guidance."""
-    return diagnose_incident(
+    return _run_diagnosis(
         title=request.title,
         severity=request.severity,
         affected_system=request.affected_system,
@@ -67,7 +102,7 @@ def diagnose(request: IncidentRequest) -> dict:
 @app.post("/api/v1/incidents", tags=["Incidents"])
 def create_incident_record(request: IncidentRequest) -> dict:
     """Diagnose and persist an incident with an audit event."""
-    diagnosis = diagnose_incident(
+    diagnosis = _run_diagnosis(
         title=request.title,
         severity=request.severity,
         affected_system=request.affected_system,
